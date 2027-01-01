@@ -5,22 +5,24 @@ import hashlib
 import secrets
 import os
 import re
+import json
 import random
 import urllib.parse
 import requests
 import chromadb
-import ollama
 from ddgs import DDGS
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from PIL import Image, ImageDraw, ImageFont
 
-# ১. কনফিগারেশন
-CHAT_MODEL = "qwen2.5:3b"   # অথবা "qwen2.5:7b"
-VISION_MODEL = "moondream"
-EMBED_MODEL = "nomic-embed-text"
+# ১. কনফিগারেশন (Render Environment Variable থেকে পড়বে)
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+BASE_URL = os.getenv("RENDER_EXTERNAL_URL", "https://jamilai-studio.onrender.com").rstrip("/")
+
 DB_PATH = "./chroma_db"
 COLLECTION_NAME = "pdf_docs"
 LOGOS_DIR = "./generated_logos"
@@ -62,8 +64,8 @@ class LoginRequest(BaseModel):
 
 app = FastAPI(
     title="JamilAI Studio API",
-    description="Ollama + ChromaDB + Web Search + Cloud AI Image Studio + Vision + Media Library + YouTube Summarizer",
-    version="2.5.0"
+    description="Gemini AI + ChromaDB + Web Search + Cloud AI Image Studio + Media Library + YouTube Summarizer",
+    version="3.0.0"
 )
 
 app.add_middleware(
@@ -88,7 +90,30 @@ class ChatResponse(BaseModel):
     tools_used: list[str]
     db_chunks: int
 
-# ২. আগের সব টুলস + YouTube Summarizer
+# --- Gemini API Helper (No extra SDK needed!) ---
+def call_gemini(contents: list, system_instruction: str = "", use_tools: bool = False):
+    if not GEMINI_API_KEY:
+        raise RuntimeError("GEMINI_API_KEY is not set in Environment Variables.")
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    payload = {
+        "contents": contents,
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": 1024
+        }
+    }
+    if system_instruction:
+        payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+    if use_tools:
+        payload["tools"] = gemini_tools
+
+    resp = requests.post(url, json=payload, timeout=60)
+    if resp.status_code != 200:
+        raise RuntimeError(f"Gemini API Error ({resp.status_code}): {resp.text}")
+    return resp.json()
+
+# ২. টুলস
 def get_current_time():
     return datetime.datetime.now().strftime("%Y-%m-%d %I:%M:%S %p")
 
@@ -104,10 +129,11 @@ def calculate_math(expression: str):
 def search_pdf_docs(query: str):
     if collection.count() == 0:
         return "No documents found in ChromaDB."
-    q_embedding = ollama.embeddings(model=EMBED_MODEL, prompt=query)["embedding"]
-    results = collection.query(query_embeddings=[q_embedding], n_results=5)
-    docs = results["documents"][0]
-    metas = results["metadatas"][0]
+    results = collection.query(query_texts=[query], n_results=5)
+    docs = results.get("documents", [[]])[0]
+    metas = results.get("metadatas", [[]])[0]
+    if not docs:
+        return "No matching documents found."
     return "\n\n".join(
         f"[{meta.get('source', 'sample.pdf')} - Page {meta.get('page', '?')}]: {doc}"
         for doc, meta in zip(docs, metas)
@@ -127,7 +153,6 @@ def web_search(query: str):
         return f"Web search error: {e}"
 
 def get_youtube_transcript(url: str):
-    """YouTube ভিডিওর লিংক থেকে ট্রান্সক্রিপ্ট (সাবটাইটেল/কথাগুলো) বের করে আনে।"""
     try:
         video_id = None
         if "v=" in url:
@@ -144,7 +169,7 @@ def get_youtube_transcript(url: str):
     except Exception as e:
         return f"YouTube transcript error (ভিডিওতে হয়তো সাবটাইটেল/CC চালু নেই): {e}"
 
-# ৩. আপডেটেড Cloud AI Image Generator (Text-free AI Artwork + Accurate Pillow Text Overlay)
+# ৩. Cloud AI Image Generator
 def generate_ai_image(
     prompt: str,
     company_name: str = "",
@@ -152,10 +177,6 @@ def generate_ai_image(
     width: int = 1024,
     height: int = 600
 ):
-    """
-    AI দিয়ে ক্লিন, টেক্সট-মুক্ত ইউনিক আর্টওয়ার্ক তৈরি করে, তারপর company_name দিলে
-    Pillow দিয়ে তার ওপর ১০০% নির্ভুল ফন্টে কোম্পানির নাম ও স্লোগান বসিয়ে দেয়।
-    """
     try:
         width = max(256, min(int(width), 1920))
         height = max(256, min(int(height), 1920))
@@ -184,7 +205,6 @@ def generate_ai_image(
 
         if company_name:
             img = Image.open(output_path).convert("RGBA")
-
             bar_height = int(height * 0.18)
             overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
             overlay_draw = ImageDraw.Draw(overlay)
@@ -217,15 +237,14 @@ def generate_ai_image(
                     font=font_slogan,
                     anchor="mm"
                 )
-
             img.convert("RGB").save(output_path, "PNG")
 
-        image_url = f"http://127.0.0.1:8000/logos/{filename}"
+        image_url = f"{BASE_URL}/logos/{filename}"
         return f"AI Design successfully created! URL: {image_url}"
     except Exception as e:
         return f"AI Image Generation Error: {e}"
 
-# ৪. ব্যাকআপ লোকাল সিম্পল লোগো জেনারেটর (Pillow)
+# ৪. ব্যাকআপ লোকাল লোগো জেনারেটর (Pillow)
 def generate_logo(
     company_name: str,
     slogan: str = "Quality & Trust",
@@ -258,101 +277,72 @@ def generate_logo(
         output_path = os.path.join(LOGOS_DIR, filename)
         img.save(output_path)
 
-        logo_url = f"http://127.0.0.1:8000/logos/{filename}"
+        logo_url = f"{BASE_URL}/logos/{filename}"
         return f"Logo successfully created! URL: {logo_url}"
     except Exception as e:
         return f"Logo Generation Error: {e}"
 
-# ৫. Tool Schemas
-tools = [
+# ৫. Gemini Tool Declarations
+gemini_tools = [
     {
-        "type": "function",
-        "function": {
-            "name": "get_current_time",
-            "description": "Get the current local date and time.",
-            "parameters": {"type": "object", "properties": {}, "required": []}
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "calculate_math",
-            "description": "Calculate a mathematical expression like '125 * 48'.",
-            "parameters": {
-                "type": "object",
-                "properties": {"expression": {"type": "string"}},
-                "required": ["expression"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "search_pdf_docs",
-            "description": "Search internal uploaded PDFs and company_info.txt ONLY when explicitly asked about uploaded files, company policy, or nexvanta.",
-            "parameters": {
-                "type": "object",
-                "properties": {"query": {"type": "string"}},
-                "required": ["query"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "web_search",
-            "description": "Search the internet ONLY for live news, weather, current events, real-time prices, or latest facts. Always use an English search query.",
-            "parameters": {
-                "type": "object",
-                "properties": {"query": {"type": "string", "description": "Search query strictly in English."}},
-                "required": ["query"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_youtube_transcript",
-            "description": "Fetch the transcript/captions of a YouTube video URL ONLY when the user provides a youtube.com or youtu.be link and asks to summarize or explain it.",
-            "parameters": {
-                "type": "object",
-                "properties": {"url": {"type": "string"}},
-                "required": ["url"]
-            }
-        }
-    },
-    {
-        "type": "function",
-        "function": {
-            "name": "generate_ai_image",
-            "description": "Generate a high-quality unique AI logo, banner, flyer, or image ONLY when the user explicitly asks to create, design, draw, or generate an image.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "prompt": {
-                        "type": "string",
-                        "description": "Detailed English visual description ONLY (icons, style, colors, theme). Do NOT ask for text inside the prompt."
+        "functionDeclarations": [
+            {
+                "name": "get_current_time",
+                "description": "Get the current local date and time.",
+                "parameters": {"type": "OBJECT", "properties": {}}
+            },
+            {
+                "name": "calculate_math",
+                "description": "Calculate a mathematical expression like '125 * 48'.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {"expression": {"type": "STRING"}},
+                    "required": ["expression"]
+                }
+            },
+            {
+                "name": "search_pdf_docs",
+                "description": "Search internal uploaded PDFs and company_info.txt ONLY when explicitly asked about uploaded files, company policy, or nexvanta.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {"query": {"type": "STRING"}},
+                    "required": ["query"]
+                }
+            },
+            {
+                "name": "web_search",
+                "description": "Search the internet ONLY for live news, weather, current events, real-time prices, or latest facts. Always use an English search query.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {"query": {"type": "STRING", "description": "Search query strictly in English."}},
+                    "required": ["query"]
+                }
+            },
+            {
+                "name": "get_youtube_transcript",
+                "description": "Fetch the transcript/captions of a YouTube video URL ONLY when the user provides a youtube.com or youtu.be link.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {"url": {"type": "STRING"}},
+                    "required": ["url"]
+                }
+            },
+            {
+                "name": "generate_ai_image",
+                "description": "Generate a high-quality unique AI logo, banner, flyer, or image ONLY when the user explicitly asks to create, design, draw, or generate an image.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "prompt": {"type": "STRING", "description": "Detailed English visual description ONLY. Do NOT ask for text inside the prompt."},
+                        "company_name": {"type": "STRING", "description": "Exact company name to write clearly on the image."},
+                        "slogan": {"type": "STRING", "description": "Optional tagline."},
+                        "width": {"type": "INTEGER"},
+                        "height": {"type": "INTEGER"}
                     },
-                    "company_name": {
-                        "type": "string",
-                        "description": "Exact company name to write clearly on the image, e.g., 'M/S Jamil Traders'."
-                    },
-                    "slogan": {
-                        "type": "string",
-                        "description": "Optional tagline, e.g., 'Fertilizer & Pesticides'."
-                    },
-                    "width": {
-                        "type": "integer",
-                        "description": "Width in pixels (e.g., 1024 for logo, 1200 for banner, 800 for flyer)."
-                    },
-                    "height": {
-                        "type": "integer",
-                        "description": "Height in pixels (e.g., 1024 for logo, 400 or 600 for banner, 1200 for flyer)."
-                    }
-                },
-                "required": ["prompt"]
+                    "required": ["prompt"]
+                }
             }
-        }
+        ]
     }
 ]
 
@@ -371,7 +361,6 @@ available_functions = {
 def register_user(req: RegisterRequest):
     if len(req.password) < 4:
         raise HTTPException(status_code=400, detail="পাসওয়ার্ড কমপক্ষে ৪ অক্ষরের হতে হবে।")
-    
     conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     try:
@@ -396,25 +385,19 @@ def login_user(req: LoginRequest):
     )
     user = cursor.fetchone()
     conn.close()
-
     if not user or user[1] != hash_password(req.password):
         raise HTTPException(status_code=401, detail="ভুল ইমেইল অথবা পাসওয়ার্ড!")
-
     token = secrets.token_hex(32)
     ACTIVE_TOKENS[token] = user[0]
-    return {
-        "message": "লগইন সফল হয়েছে!",
-        "token": token,
-        "username": user[0]
-    }
+    return {"message": "লগইন সফল হয়েছে!", "token": token, "username": user[0]}
 
 # ৬. API Endpoints
 @app.get("/")
 def health_check():
     return {
         "status": "online",
-        "model": CHAT_MODEL,
-        "vision_model": VISION_MODEL,
+        "model": GEMINI_MODEL,
+        "provider": "Google Gemini API",
         "db_chunks": collection.count(),
         "web_search": "enabled",
         "ai_image_studio": "enabled",
@@ -422,10 +405,8 @@ def health_check():
         "youtube_summarizer": "enabled"
     }
 
-# --- Media Library Endpoints ---
 @app.get("/media")
 def list_media():
-    """generated_logos ফোল্ডারের সব ইমেজের তালিকা রিটার্ন করে (নতুনগুলো আগে)"""
     files = []
     allowed_ext = (".png", ".jpg", ".jpeg", ".webp")
     for fname in os.listdir(LOGOS_DIR):
@@ -434,7 +415,7 @@ def list_media():
             stat = os.stat(fpath)
             files.append({
                 "filename": fname,
-                "url": f"http://127.0.0.1:8000/logos/{fname}",
+                "url": f"{BASE_URL}/logos/{fname}",
                 "size_kb": round(stat.st_size / 1024, 1),
                 "created_at": datetime.datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %I:%M %p"),
                 "timestamp": stat.st_mtime
@@ -444,7 +425,6 @@ def list_media():
 
 @app.delete("/media/{filename}")
 def delete_media(filename: str):
-    """নির্দিষ্ট একটি ইমেজ ডিলিট করে"""
     safe_name = os.path.basename(filename)
     fpath = os.path.join(LOGOS_DIR, safe_name)
     if not os.path.exists(fpath):
@@ -454,65 +434,60 @@ def delete_media(filename: str):
 
 @app.post("/ask", response_model=ChatResponse)
 def ask_agent(request: ChatRequest):
+    # Vision analysis via Gemini
     if request.image_base64:
         try:
-            vision_res = ollama.chat(
-                model=VISION_MODEL,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": request.prompt or "Describe this image in detail.",
-                        "images": [request.image_base64]
-                    }
-                ]
-            )
+            contents = [
+                {
+                    "role": "user",
+                    "parts": [
+                        {"text": request.prompt or "Describe this image in detail."},
+                        {
+                            "inlineData": {
+                                "mimeType": "image/jpeg",
+                                "data": request.image_base64
+                            }
+                        }
+                    ]
+                }
+            ]
+            data = call_gemini(contents)
+            ans = data["candidates"][0]["content"]["parts"][0]["text"]
             return ChatResponse(
-                answer=vision_res["message"]["content"],
-                tools_used=[f"vision_analysis({VISION_MODEL})"],
+                answer=ans,
+                tools_used=[f"vision_analysis({GEMINI_MODEL})"],
                 db_chunks=collection.count()
             )
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Vision Error: {e}")
 
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "You are a versatile, expert AI Assistant and Multi-Industry Consultant with access to live tools.\n"
-                "- LANGUAGE RULE: You understand English, Bengali (বাংলা), and Banglish (Bengali written in English letters). "
-                "If the user writes in Bengali/Banglish or says 'banglai bolo' / 'bangla vasai likho', ALWAYS reply clearly in natural Bengali script (বাংলা).\n"
-                "- MULTI-INDUSTRY & GENERAL KNOWLEDGE RULE: For questions about ANY industry (e.g., E-commerce, Textile/Garments, Real Estate, Healthcare, Agriculture, Finance, SaaS, ERP, Marketing, Education, SEO) or general topics, answer DIRECTLY using your own knowledge with structured points, practical examples, and actionable insights. DO NOT call `search_pdf_docs`, `web_search`, or `generate_ai_image`.\n"
-                "- TOOL RULES (STRICT):\n"
-                "  1. Call `generate_ai_image` ONLY when the user explicitly asks to create, design, draw, or generate a logo, banner, flyer, brochure, letterhead, or image. Put ONLY visual elements (icons, colors, style) in `prompt` — NEVER ask for text inside `prompt`. Pass the exact brand name into `company_name` and optional tagline into `slogan`. Always include the exact returned URL (`http://127.0.0.1:8000/logos/...`) in your final answer.\n"
-                "  2. Call `search_pdf_docs` ONLY when the user explicitly asks about 'my PDF', 'company policy', 'uploaded file', or 'our company/nexvanta'.\n"
-                "  3. Call `web_search` ONLY for live weather, today's news, current events, real-time prices, or latest facts. ALWAYS write the search query in clear English (NEVER in Banglish or Bengali).\n"
-                "  4. Call `calculate_math` for math calculations.\n"
-                "  5. Call `get_current_time` for current date or time.\n"
-                "  6. Call `get_youtube_transcript` whenever the user pastes a YouTube URL (`youtube.com` or `youtu.be`) and asks to summarize or explain the video."
-            )
-        },
-        {"role": "user", "content": request.prompt}
-    ]
+    system_instruction = (
+        "You are a versatile, expert AI Assistant and Multi-Industry Consultant with access to live tools.\n"
+        "- LANGUAGE RULE: You understand English, Bengali (বাংলা), and Banglish. "
+        "If the user writes in Bengali/Banglish or says 'banglai bolo' / 'bangla vasai likho', ALWAYS reply clearly in natural Bengali script (বাংলা).\n"
+        "- TOOL RULES:\n"
+        f"  1. Call `generate_ai_image` ONLY when explicitly asked to create/design/draw a logo, banner, flyer, or image. Always include the exact returned URL ({BASE_URL}/logos/...) in your final answer.\n"
+        "  2. Call `search_pdf_docs` ONLY when asked about uploaded PDFs, company policy, or nexvanta.\n"
+        "  3. Call `web_search` ONLY for live weather, today's news, current events, or real-time prices. Write the query strictly in English.\n"
+        "  4. Call `calculate_math` for math calculations.\n"
+        "  5. Call `get_current_time` for current date or time.\n"
+        "  6. Call `get_youtube_transcript` whenever the user pastes a YouTube URL."
+    )
+
+    contents = [{"role": "user", "parts": [{"text": request.prompt}]}]
     tools_used = []
 
     try:
         for _ in range(request.max_steps):
-            response = ollama.chat(
-                model=CHAT_MODEL,
-                messages=messages,
-                tools=tools,
-                keep_alive="30m",
-                options={
-                    "num_predict": 500,
-                    "temperature": 0.2,
-                    "num_ctx": 4096
-                }
-            )
-            message = response["message"]
-            messages.append(message)
+            data = call_gemini(contents, system_instruction=system_instruction, use_tools=True)
+            candidate_content = data["candidates"][0]["content"]
+            parts = candidate_content.get("parts", [])
+            contents.append({"role": "model", "parts": parts})
 
-            if not message.get("tool_calls"):
-                ans = (message.get("content") or "").strip()
+            function_calls = [p["functionCall"] for p in parts if "functionCall" in p]
+            if not function_calls:
+                text_parts = [p.get("text", "") for p in parts if "text" in p]
+                ans = "\n".join(text_parts).strip()
                 if not ans:
                     ans = "দুঃখিত, এই মুহূর্তে উত্তর তৈরি করা যায়নি। অনুগ্রহ করে প্রশ্নটি আরেকবার চেষ্টা করুন।"
                 return ChatResponse(
@@ -521,18 +496,23 @@ def ask_agent(request: ChatRequest):
                     db_chunks=collection.count()
                 )
 
-            for tool in message["tool_calls"]:
-                func_name = tool["function"]["name"]
-                args = tool["function"]["arguments"]
-
+            response_parts = []
+            for fc in function_calls:
+                func_name = fc["name"]
+                args = fc.get("args", {})
                 if func_name == "generate_ai_image":
                     if any(k in request.prompt.lower() for k in ["banner", "ব্যানার"]):
                         args["width"], args["height"] = 1200, 400
-
                 tools_used.append(f"{func_name}({args})")
                 func = available_functions.get(func_name)
                 result = func(**args) if func else f"Unknown tool: {func_name}"
-                messages.append({"role": "tool", "content": str(result)})
+                response_parts.append({
+                    "functionResponse": {
+                        "name": func_name,
+                        "response": {"result": str(result)}
+                    }
+                })
+            contents.append({"role": "user", "parts": response_parts})
 
         return ChatResponse(
             answer="Max agent steps reached before a final answer.",
@@ -541,8 +521,6 @@ def ask_agent(request: ChatRequest):
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-    from fastapi.responses import FileResponse
 
 @app.get("/app")
 def serve_chat():
