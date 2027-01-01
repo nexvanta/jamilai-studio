@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JamilAI Studio</title>
+  <link rel="stylesheet" href="style.css" />
+  <style>
+
+    /* Media Library Modal */
+.media-modal-box {
+  background: #131b2e;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 20px;
+  width: 92%;
+  max-width: 820px;
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  color: #f1f5f9;
+}
+.media-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #1e293b;
+  padding-bottom: 10px;
+}
+.media-header h3 { color: #38bdf8; font-size: 1.1rem; }
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.media-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.media-card img {
+  width: 100%;
+  height: 130px;
+  object-fit: cover;
+  cursor: pointer;
+  background: #0b0f19;
+}
+.media-meta { padding: 8px; font-size: 0.72rem; color: #94a3b8; }
+.media-name {
+  color: #e2e8f0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 2px;
+}
+.media-actions { display: flex; gap: 4px; padding: 0 8px 8px; }
+.media-actions a, .media-actions button {
+  flex: 1;
+  text-align: center;
+  padding: 5px;
+  font-size: 0.72rem;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f1f5f9;
+  text-decoration: none;
+  cursor: pointer;
+}
+.media-actions button:hover { background: #7f1d1d; border-color: #7f1d1d; }
+.media-actions a:hover { background: #2563eb; border-color: #2563eb; }
+
+    /* User Profile, Settings & Logout Panel */
+    .user-panel {
+      margin-top: 8px;
+      padding: 10px 0 4px;
+      border-top: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: #131b2e;
+      border: 1px solid #1e293b;
+    }
+    .user-avatar {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      color: #0b0f19;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+    .user-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .user-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .btn-panel {
+      flex: 1;
+      padding: 7px 10px;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-panel:hover {
+      background: #1e293b;
+      color: #fff;
+    }
+    .btn-logout {
+      border-color: #7f1d1d;
+      color: #f87171;
+    }
+    .btn-logout:hover {
+      background: #7f1d1d;
+      color: #fff;
+    }
+
+    /* Settings Modal */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 1000;
+    }
+    .modal-box {
+      background: #131b2e;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 24px;
+      width: 90%;
+      max-width: 380px;
+      color: #f1f5f9;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+    .modal-box h3 {
+      margin-bottom: 14px;
+      font-size: 1.05rem;
+      color: #38bdf8;
+    }
+    .modal-box label {
+      display: block;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin: 10px 0 4px;
+    }
+    .modal-box input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      outline: none;
+    }
+    .modal-box input:focus {
+      border-color: #38bdf8;
+    }
+    .modal-btns {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 18px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <span>Jamil AI Studio</span>
+    </div>
+
+    <button class="new-chat-btn" onclick="createNewSession()">＋ New Chat</button>
+
+    <div class="nav-section-title">Workspace</div>
+    <div class="nav-item active" onclick="createNewSession()">💬 Chat Assistant</div>
+    <div class="nav-item" onclick="triggerUpload('image')">🖼️ Images</div>
+    <div class="nav-item" onclick="triggerUpload('video')">🎬 Videos</div>
+    <div class="nav-item" onclick="triggerUpload('audio')">🎙️ Audio</div>
+    <div class="nav-item" onclick="triggerUpload('file')">📄 Documents / Files</div>
+     <div class="nav-item" onclick="openMediaLibrary()">🗂️ Media Library</div>
+    <div class="nav-section-title">Recent Chats</div>
+    <div class="history-list" id="historyList"></div>
+
+    <!-- User Profile, Settings & Logout Panel -->
+    <div class="user-panel">
+      <div class="user-info">
+        <div class="user-avatar" id="userAvatar">U</div>
+        <div class="user-name" id="displayUsername">User</div>
+      </div>
+      <div class="user-actions">
+        <button class="btn-panel" onclick="openSettings()">⚙️ Settings</button>
+        <button class="btn-panel btn-logout" onclick="handleLogout()">🚪 Logout</button>
+      </div>
+    </div>
+
+    <div class="sidebar-footer">
+      <span>Local Server</span>
+      <span class="status-badge" id="serverBadge">● 127.0.0.1:8000</span>
+    </div>
+  </aside>
+
+  <!-- Main Chat Area -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">Jamil AI Assistant</div>
+      <button class="clear-btn" onclick="clearCurrentChat()">Clear Chat</button>
+    </header>
+
+    <div class="chat-container" id="chatContainer">
+      <div class="welcome" id="welcomeScreen">
+        <h1>Ready when you are.</h1>
+        <p>যেকোনো প্রশ্ন করুন অথবা নিচের <strong>+</strong> বাটন থেকে File, Image, Audio বা Video যুক্ত করুন।</p>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="preview-bar" id="previewBar"></div>
+
+      <div class="composer">
+        <div class="upload-menu" id="uploadMenu">
+          <div class="upload-option" onclick="triggerUpload('image')">🖼️ Upload Image</div>
+          <div class="upload-option" onclick="triggerUpload('video')">🎬 Upload Video</div>
+          <div class="upload-option" onclick="triggerUpload('audio')">🎙️ Upload Audio</div>
+          <div class="upload-option" onclick="triggerUpload('file')">📄 Upload File (PDF/DOC)</div>
+        </div>
+
+        <button class="attach-btn" id="attachBtn" title="Attach File / Media">＋</button>
+
+        <input type="file" id="inputImage" accept="image/*" multiple hidden />
+        <input type="file" id="inputVideo" accept="video/*" multiple hidden />
+        <input type="file" id="inputAudio" accept="audio/*" multiple hidden />
+        <input type="file" id="inputFile" accept=".pdf,.doc,.docx,.txt,.csv,.xlsx,.zip" multiple hidden />
+
+        <input
+          type="text"
+          id="promptInput"
+          class="prompt-input"
+          placeholder="Ask anything or attach media..."
+          autocomplete="off"
+        />
+
+        <button class="think-toggle" id="thinkBtn" title="Deep reasoning mode">🧠 Think</button>
+        <button class="send-btn" id="sendBtn">Send</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Profile & Settings Modal -->
+  <div class="modal-overlay" id="settingsModal">
+    <div class="modal-box">
+      <h3>Profile & Settings</h3>
+      <label>Username</label>
+      <input type="text" id="settingsUsername" />
+      <label>API Server URL</label>
+      <input type="text" id="settingsApiUrl" placeholder="http://127.0.0.1:8000" />
+      <div class="modal-btns">
+        <button class="btn-panel" onclick="closeSettings()">Cancel</button>
+        <button class="btn-panel" style="background:#2563eb;color:#fff;border-color:#2563eb;" onclick="saveSettings()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (!localStorage.getItem("auth_token")) {
+      window.location.href = "login.html";
+    }
+    
+    const BASE_API_URL = localStorage.getItem("api_base_url") || window.location.origin;
+    let API_URL = `${BASE_API_URL}/ask`;
+
+    const OLD_STORAGE_KEY = "local_agentic_rag_chat_history";
+    const SESSIONS_KEY = "local_agentic_rag_sessions";
+    const ACTIVE_SESSION_KEY = "local_agentic_rag_active_session";
+
+    const chatContainer = document.getElementById("chatContainer");
+    const welcomeScreen = document.getElementById("welcomeScreen");
+    const promptInput = document.getElementById("promptInput");
+    const sendBtn = document.getElementById("sendBtn");
+    const attachBtn = document.getElementById("attachBtn");
+    const uploadMenu = document.getElementById("uploadMenu");
+    const previewBar = document.getElementById("previewBar");
+    const thinkBtn = document.getElementById("thinkBtn");
+    const historyList = document.getElementById("historyList");
+
+    let attachedFiles = [];
+    let thinkMode = false;
+    let sessions = JSON.parse(localStorage.getItem(SESSIONS_KEY) || "[]");
+    let activeSessionId = localStorage.getItem(ACTIVE_SESSION_KEY) || null;
+
+    // --- Profile, Settings & Logout ---
+    function loadUserProfile() {
+      const savedUsername = localStorage.getItem("username") || "User";
+      document.getElementById("displayUsername").textContent = savedUsername;
+      document.getElementById("userAvatar").textContent = savedUsername.charAt(0).toUpperCase();
+      document.getElementById("serverBadge").textContent = "● " + BASE_API_URL.replace(/^https?:\/\//, "");
+    }
+
+    function handleLogout() {
+      localStorage.removeItem("auth_token");
+      localStorage.removeItem("username");
+      window.location.href = "login.html";
+    }
+
+    function openSettings() {
+      document.getElementById("settingsUsername").value = localStorage.getItem("username") || "User";
+      document.getElementById("settingsApiUrl").value = BASE_API_URL;
+      document.getElementById("settingsModal").style.display = "flex";
+    }
+
+    function closeSettings() {
+      document.getElementById("settingsModal").style.display = "none";
+    }
+
+    function saveSettings() {
+      const newName = document.getElementById("settingsUsername").value.trim();
+      const newUrl = document.getElementById("settingsApiUrl").value.trim().replace(/\/+$/, "");
+
+      if (newName) {
+        localStorage.setItem("username", newName);
+      }
+      if (newUrl) {
+        BASE_API_URL = newUrl;
+        API_URL = `${BASE_API_URL}/ask`;
+        localStorage.setItem("api_base_url", BASE_API_URL);
+      }
+      loadUserProfile();
+      closeSettings();
+    }
+
+    // ইমেজ ফাইলকে Base64 স্ট্রিংয়ে রূপান্তর করার ফাংশন (Vision মডেলের জন্য)
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64 = reader.result.split(",")[1];
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // পুরোনো সিঙ্গেল চ্যাট হিস্ট্রি থাকলে তা নতুন সেশন লিস্টে যুক্ত করা
+    function migrateOldHistory() {
+      const oldHistory = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY) || "[]");
+      if (oldHistory.length > 0 && sessions.length === 0) {
+        const firstUser = oldHistory.find(m => m.sender === "user");
+        const title = firstUser
+          ? (firstUser.text.length > 26 ? firstUser.text.substring(0, 26) + "..." : firstUser.text)
+          : "Previous Chat";
+        const id = "chat_" + Date.now();
+        sessions.push({ id, title, messages: oldHistory });
+        activeSessionId = id;
+        saveSessions();
+        localStorage.removeItem(OLD_STORAGE_KEY);
+      }
+    }
+
+    function saveSessions() {
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
+      if (activeSessionId) {
+        localStorage.setItem(ACTIVE_SESSION_KEY, activeSessionId);
+      } else {
+        localStorage.removeItem(ACTIVE_SESSION_KEY);
+      }
+    }
+
+    function getActiveSession() {
+      return sessions.find(s => s.id === activeSessionId) || null;
+    }
+
+    function renderHistoryList() {
+      historyList.innerHTML = "";
+      sessions.forEach(session => {
+        const item = document.createElement("div");
+        item.className = "history-item" + (session.id === activeSessionId ? " active" : "");
+
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "history-title";
+        titleSpan.textContent = "💬 " + session.title;
+        titleSpan.title = session.title;
+        titleSpan.onclick = () => loadSession(session.id);
+
+        const delSpan = document.createElement("span");
+        delSpan.className = "history-delete";
+        delSpan.textContent = "×";
+        delSpan.title = "Delete chat";
+        delSpan.onclick = (e) => deleteSession(e, session.id);
+
+        item.appendChild(titleSpan);
+        item.appendChild(delSpan);
+        historyList.appendChild(item);
+      });
+    }
+
+    function showWelcome() {
+      chatContainer.innerHTML = "";
+      chatContainer.appendChild(welcomeScreen);
+      welcomeScreen.style.display = "block";
+    }
+
+    function createNewSession() {
+      activeSessionId = null;
+      saveSessions();
+      renderHistoryList();
+      showWelcome();
+      promptInput.focus();
+    }
+
+    function loadSession(id) {
+      const session = sessions.find(s => s.id === id);
+      if (!session) return;
+      activeSessionId = id;
+      saveSessions();
+      renderHistoryList();
+
+      chatContainer.innerHTML = "";
+      if (session.messages.length === 0) {
+        showWelcome();
+      } else {
+        if (welcomeScreen) welcomeScreen.style.display = "none";
+        session.messages.forEach(item => {
+          renderMessageElement(item.text, item.sender, [], item.toolsUsed || []);
+        });
+      }
+    }
+
+    function deleteSession(event, id) {
+      event.stopPropagation();
+      sessions = sessions.filter(s => s.id !== id);
+      if (activeSessionId === id) {
+        activeSessionId = sessions.length > 0 ? sessions[0].id : null;
+      }
+      saveSessions();
+      renderHistoryList();
+      if (activeSessionId) {
+        loadSession(activeSessionId);
+      } else {
+        showWelcome();
+      }
+    }
+
+    function saveHistory(text, sender, toolsUsed = []) {
+      let session = getActiveSession();
+      if (!session) {
+        const id = "chat_" + Date.now();
+        const title = sender === "user"
+          ? (text.length > 26 ? text.substring(0, 26) + "..." : text)
+          : "New Chat";
+        session = { id, title, messages: [] };
+        sessions.unshift(session);
+        activeSessionId = id;
+      } else if (sender === "user" && session.title === "New Chat") {
+        session.title = text.length > 26 ? text.substring(0, 26) + "..." : text;
+      }
+
+      session.messages.push({ text, sender, toolsUsed });
+      saveSessions();
+      renderHistoryList();
+    }
+
+    function initApp() {
+      loadUserProfile();
+      migrateOldHistory();
+      renderHistoryList();
+      if (activeSessionId && getActiveSession()) {
+        loadSession(activeSessionId);
+      } else if (sessions.length > 0) {
+        loadSession(sessions[0].id);
+      } else {
+        showWelcome();
+      }
+    }
+
+    thinkBtn.addEventListener("click", () => {
+      thinkMode = !thinkMode;
+      thinkBtn.classList.toggle("active", thinkMode);
+    });
+
+    attachBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      uploadMenu.classList.toggle("show");
+    });
+
+    document.addEventListener("click", () => uploadMenu.classList.remove("show"));
+
+    function triggerUpload(type) {
+      uploadMenu.classList.remove("show");
+      if (type === "image") document.getElementById("inputImage").click();
+      if (type === "video") document.getElementById("inputVideo").click();
+      if (type === "audio") document.getElementById("inputAudio").click();
+      if (type === "file") document.getElementById("inputFile").click();
+    }
+
+    ["inputImage", "inputVideo", "inputAudio", "inputFile"].forEach(id => {
+      document.getElementById(id).addEventListener("change", (e) => {
+        for (const file of e.target.files) {
+          attachedFiles.push(file);
+        }
+        e.target.value = "";
+        renderPreviews();
+      });
+    });
+
+    function renderPreviews() {
+      previewBar.innerHTML = "";
+      attachedFiles.forEach((file, idx) => {
+        const item = document.createElement("div");
+        item.className = "preview-item";
+
+        if (file.type.startsWith("image/")) {
+          const img = document.createElement("img");
+          img.src = URL.createObjectURL(file);
+          item.appendChild(img);
+        } else {
+          const icon = document.createElement("span");
+          icon.textContent = file.type.startsWith("video/") ? "🎬" :
+                             file.type.startsWith("audio/") ? "🎙️" : "📄";
+          item.appendChild(icon);
+        }
+
+        const name = document.createElement("span");
+        name.className = "preview-name";
+        name.textContent = file.name;
+        item.appendChild(name);
+
+        const rm = document.createElement("button");
+        rm.className = "remove-preview";
+        rm.textContent = "×";
+        rm.onclick = () => {
+          attachedFiles.splice(idx, 1);
+          renderPreviews();
+        };
+        item.appendChild(rm);
+
+        previewBar.appendChild(item);
+      });
+    }
+
+    function renderMessageElement(text, sender, files = [], toolsUsed = []) {
+      if (welcomeScreen) welcomeScreen.style.display = "none";
+
+      const div = document.createElement("div");
+      div.className = `msg ${sender}`;
+
+      if (text) {
+        const imgMatch = text.match(/http:\/\/127\.0\.0\.1:8000\/logos\/[^\s"')]+/);
+        let cleanText = text;
+        if (imgMatch) {
+          cleanText = text.replace(/!\[\]\(http:\/\/127\.0\.0\.1:8000\/logos\/[^\s"')]+?\)/g, "").trim();
+          cleanText = cleanText.replace(/URL:\s*http:\/\/127\.0\.0\.1:8000\/logos\/[^\s"')]+/g, "").trim();
+        }
+
+        div.textContent = cleanText;
+
+        if (imgMatch && sender === "bot") {
+          const url = imgMatch[0];
+          const filename = url.split("/").pop();
+
+          const card = document.createElement("div");
+          card.className = "graphic-card";
+
+          const img = document.createElement("img");
+          img.src = url;
+          img.className = "graphic-img";
+          img.alt = "Generated Graphics";
+
+          const downloadBar = document.createElement("div");
+          downloadBar.className = "download-bar";
+
+          const dl = document.createElement("a");
+          dl.href = url;
+          dl.download = filename;
+          dl.className = "download-link";
+          dl.innerHTML = "📥 Download Image";
+          dl.target = "_blank";
+
+          downloadBar.appendChild(dl);
+          card.appendChild(img);
+          card.appendChild(downloadBar);
+          div.appendChild(card);
+        }
+      }
+
+      if (files.length > 0) {
+        const mediaWrap = document.createElement("div");
+        mediaWrap.className = "msg-media";
+        files.forEach(file => {
+          const url = URL.createObjectURL(file);
+          if (file.type.startsWith("image/")) {
+            const img = document.createElement("img");
+            img.src = url;
+            mediaWrap.appendChild(img);
+          } else if (file.type.startsWith("video/")) {
+            const vid = document.createElement("video");
+            vid.src = url;
+            vid.controls = true;
+            mediaWrap.appendChild(vid);
+          } else if (file.type.startsWith("audio/")) {
+            const aud = document.createElement("audio");
+            aud.src = url;
+            aud.controls = true;
+            mediaWrap.appendChild(aud);
+          } else {
+            const pill = document.createElement("div");
+            pill.className = "file-pill";
+            pill.textContent = `📄 ${file.name}`;
+            mediaWrap.appendChild(pill);
+          }
+        });
+        div.appendChild(mediaWrap);
+      }
+
+      if (toolsUsed && toolsUsed.length > 0) {
+        const t = document.createElement("div");
+        t.className = "tools-used";
+        t.textContent = "Tools: " + toolsUsed.join(", ");
+        div.appendChild(t);
+      }
+
+      // ইউজার মেসেজের সাথে ✏️ (Edit) বাটন যুক্ত করা হলো
+      if (sender === "user") {
+        const wrapper = document.createElement("div");
+        wrapper.className = "msg-wrapper";
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "edit-prompt-btn";
+        editBtn.title = "Edit prompt";
+        editBtn.textContent = "✏️";
+        editBtn.onclick = () => {
+          promptInput.value = text;
+          promptInput.focus();
+        };
+
+        wrapper.appendChild(editBtn);
+        wrapper.appendChild(div);
+        chatContainer.appendChild(wrapper);
+      } else {
+        chatContainer.appendChild(div);
+      }
+
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+      return div;
+    }
+
+    function addMessage(text, sender, files = [], toolsUsed = [], persist = true) {
+      const el = renderMessageElement(text, sender, files, toolsUsed);
+      if (persist) saveHistory(text, sender, toolsUsed);
+      return el;
+    }
+
+    async function sendMessage() {
+      const text = promptInput.value.trim();
+      if (!text && attachedFiles.length === 0) return;
+
+      const filesToSend = [...attachedFiles];
+      const userText = text || `Uploaded ${filesToSend.map(f => f.name).join(", ")}`;
+      addMessage(userText, "user", filesToSend);
+
+      promptInput.value = "";
+      attachedFiles = [];
+      renderPreviews();
+
+      const loadingEl = renderMessageElement("Thinking...", "bot");
+
+      // ইমেজ থাকলে Base64-এ কনভার্ট করা
+      let imageBase64 = null;
+      const imageFile = filesToSend.find(f => f.type.startsWith("image/"));
+      if (imageFile) {
+        try {
+          imageBase64 = await fileToBase64(imageFile);
+        } catch (e) {
+          console.error("Image conversion error:", e);
+        }
+      }
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: userText,
+            max_steps: 3,
+            image_base64: imageBase64
+          })
+        });
+
+        const data = await res.json();
+        loadingEl.remove();
+
+        if (!res.ok) {
+          addMessage("Server Error: " + JSON.stringify(data.detail || data), "bot");
+          return;
+        }
+
+        const reply = data.answer || "No response received.";
+        addMessage(reply, "bot", [], data.tools_used || []);
+      } catch (err) {
+        loadingEl.remove();
+        addMessage("Error: সার্ভার চালু আছে কি না চেক করুন!", "bot");
+      }
+    }
+
+    function clearCurrentChat() {
+      if (activeSessionId) {
+        sessions = sessions.filter(s => s.id !== activeSessionId);
+        activeSessionId = null;
+        saveSessions();
+        renderHistoryList();
+      }
+      showWelcome();
+    }
+
+    sendBtn.addEventListener("click", sendMessage);
+    promptInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendMessage();
+    });
+    
+    // --- Media Library Functions ---
+async function openMediaLibrary() {
+  const modal = document.getElementById("mediaModal");
+  const grid = document.getElementById("mediaGrid");
+  modal.style.display = "flex";
+  grid.innerHTML = "<p style='color:#94a3b8;font-size:0.85rem;'>লোড হচ্ছে...</p>";
+
+  try {
+    const res = await fetch(`${BASE_API_URL}/media`);
+    const data = await res.json();
+    if (!data.media || data.media.length === 0) {
+      grid.innerHTML = "<p style='color:#94a3b8;font-size:0.85rem;'>এখনো কোনো ইমেজ তৈরি করা হয়নি।</p>";
+      return;
+    }
+
+    grid.innerHTML = "";
+    data.media.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "media-card";
+      card.innerHTML = `
+        <img src="${item.url}" alt="${item.filename}" onclick="window.open('${item.url}', '_blank')" title="Click to preview full image" />
+        <div class="media-meta">
+          <div class="media-name" title="${item.filename}">${item.filename}</div>
+          <div>${item.size_kb} KB • ${item.created_at}</div>
+        </div>
+        <div class="media-actions">
+          <a href="${item.url}" download="${item.filename}">Download</a>
+          <button onclick="deleteMediaFile('${item.filename}')">Delete</button>
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  } catch (err) {
+    grid.innerHTML = "<p style='color:#f87171;font-size:0.85rem;'>সার্ভার থেকে মিডিয়া লোড করা যায়নি।</p>";
+  }
+}
+
+function closeMediaLibrary() {
+  document.getElementById("mediaModal").style.display = "none";
+}
+
+async function deleteMediaFile(filename) {
+  if (!confirm(`আপনি কি নিশ্চিতভাবে "${filename}" ডিলিট করতে চান?`)) return;
+  try {
+    const res = await fetch(`${BASE_API_URL}/media/${encodeURIComponent(filename)}`, {
+      method: "DELETE"
+    });
+    if (res.ok) openMediaLibrary();
+  } catch (err) {
+    alert("ডিলিট করতে সমস্যা হয়েছে!");
+  }
+}
+
+    initApp();
+  </script>
+  <!-- Media Library Modal -->
+<div class="modal-overlay" id="mediaModal">
+  <div class="media-modal-box">
+    <div class="media-header">
+      <h3>🗂️ Media Library (Generated Designs)</h3>
+      <button class="btn-panel" style="flex:0;" onclick="closeMediaLibrary()">✕ Close</button>
+    </div>
+    <div class="media-grid" id="mediaGrid"></div>
+  </div>
+</div>
+</body>
+</html>

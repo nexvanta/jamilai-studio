@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login & Register - Agentic RAG Studio</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body {
+      background: #0b0f19;
+      color: #f1f5f9;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .auth-card {
+      background: #131b2e;
+      padding: 32px;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 400px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      border: 1px solid #1e293b;
+    }
+    .logo { text-align: center; font-size: 1.4rem; font-weight: bold; margin-bottom: 6px; color: #38bdf8; }
+    .subtitle { text-align: center; font-size: 0.85rem; color: #94a3b8; margin-bottom: 24px; }
+    .tabs { display: flex; margin-bottom: 20px; background: #0b0f19; border-radius: 10px; padding: 4px; }
+    .tab {
+      flex: 1; text-align: center; padding: 10px; cursor: pointer;
+      border-radius: 8px; font-weight: 600; font-size: 0.9rem; color: #94a3b8; transition: 0.2s;
+    }
+    .tab.active { background: #1e3a8a; color: #fff; }
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 0.82rem; margin-bottom: 6px; color: #cbd5e1; }
+    input {
+      width: 100%; padding: 11px 14px; border-radius: 10px;
+      border: 1px solid #334155; background: #0f172a; color: #fff; outline: none;
+    }
+    input:focus { border-color: #38bdf8; }
+    button {
+      width: 100%; padding: 12px; border: none; border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #38bdf8);
+      color: #0b0f19; font-weight: bold; font-size: 0.95rem; cursor: pointer; margin-top: 8px;
+    }
+    button:hover { opacity: 0.92; }
+    .msg { text-align: center; font-size: 0.85rem; margin-top: 14px; min-height: 20px; }
+    .msg.error { color: #f87171; }
+    .msg.success { color: #4ade80; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="auth-card">
+  <div class="logo">● Agentic RAG Studio</div>
+  <div class="subtitle">Local AI Assistant</div>
+
+  <div class="tabs">
+    <div class="tab active" id="tab-login" onclick="switchTab('login')">Login</div>
+    <div class="tab" id="tab-register" onclick="switchTab('register')">Register</div>
+  </div>
+
+  <!-- Login Form -->
+  <form id="login-form" onsubmit="handleLogin(event)">
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="login-email" required placeholder="example@mail.com" />
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="login-password" required placeholder="••••••••" />
+    </div>
+    <button type="submit">Login</button>
+  </form>
+
+  <!-- Register Form -->
+  <form id="register-form" class="hidden" onsubmit="handleRegister(event)">
+    <div class="form-group">
+      <label>Username</label>
+      <input type="text" id="reg-username" required placeholder="Jamil" />
+    </div>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="reg-email" required placeholder="example@mail.com" />
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="reg-password" required placeholder="কমপক্ষে ৪ অক্ষর" />
+    </div>
+    <button type="submit">Create Account</button>
+  </form>
+
+  <div class="msg" id="auth-msg"></div>
+</div>
+
+<script>
+   
+   const API_URL = window.location.origin;
+
+  function switchTab(type) {
+    document.getElementById("auth-msg").textContent = "";
+    if (type === "login") {
+      document.getElementById("tab-login").classList.add("active");
+      document.getElementById("tab-register").classList.remove("active");
+      document.getElementById("login-form").classList.remove("hidden");
+      document.getElementById("register-form").classList.add("hidden");
+    } else {
+      document.getElementById("tab-register").classList.add("active");
+      document.getElementById("tab-login").classList.remove("active");
+      document.getElementById("register-form").classList.remove("hidden");
+      document.getElementById("login-form").classList.add("hidden");
+    }
+  }
+
+  async function handleRegister(e) {
+    e.preventDefault();
+    const msg = document.getElementById("auth-msg");
+    msg.textContent = "অপেক্ষা করুন...";
+    msg.className = "msg";
+
+    try {
+      const res = await fetch(`${API_URL}/register`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("reg-username").value,
+          email: document.getElementById("reg-email").value,
+          password: document.getElementById("reg-password").value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Registration failed");
+      msg.textContent = data.message;
+      msg.className = "msg success";
+      setTimeout(() => switchTab("login"), 1200);
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.className = "msg error";
+    }
+  }
+
+  async function handleLogin(e) {
+    e.preventDefault();
+    const msg = document.getElementById("auth-msg");
+    msg.textContent = "অপেক্ষা করুন...";
+    msg.className = "msg";
+
+    try {
+      const res = await fetch(`${API_URL}/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: document.getElementById("login-email").value,
+          password: document.getElementById("login-password").value
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Login failed");
+
+      localStorage.setItem("auth_token", data.token);
+      localStorage.setItem("username", data.username);
+      msg.textContent = "লগইন সফল! চ্যাটে নিয়ে যাওয়া হচ্ছে...";
+      msg.className = "msg success";
+      setTimeout(() => { window.location.href = "chat.html"; }, 800);
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.className = "msg error";
+    }
+  }
+</script>
+</body>
+</html>

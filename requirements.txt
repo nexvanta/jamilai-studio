@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+requests
+chromadb
+ddgs
+pydantic
+pillow
+youtube-transcript-api
+ollama
