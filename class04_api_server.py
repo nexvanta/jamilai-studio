@@ -523,9 +523,15 @@ def ask_agent(request: ChatRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/app")
+@app.get("/chat.html")
 def serve_chat():
     return FileResponse("chat.html")
 
 @app.get("/login")
+@app.get("/login.html")
 def serve_login():
     return FileResponse("login.html")
+
+@app.get("/style.css")
+def serve_css():
+    return FileResponse("style.css")
